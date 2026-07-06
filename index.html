@@ -1,0 +1,576 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, maximum-scale=1.0, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="헬스장 기록">
+<meta name="theme-color" content="#1c1c1e">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="icon" type="image/png" href="icons/icon-192.png">
+<link rel="manifest" href="manifest.json">
+<title>헬스장 기록</title>
+<style>
+  :root {
+    --bg: #f2f2f7;
+    --card: #ffffff;
+    --text: #1c1c1e;
+    --sub: #8e8e93;
+    --line: #e5e5ea;
+    --blue: #0a84ff;
+    --red: #ff3b30;
+    --green: #34c759;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #000000;
+      --card: #1c1c1e;
+      --text: #ffffff;
+      --sub: #98989f;
+      --line: #38383a;
+    }
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; padding: 0; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Segoe UI", sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    padding-bottom: env(safe-area-inset-bottom);
+    -webkit-text-size-adjust: 100%;
+  }
+  header {
+    position: sticky; top: 0; z-index: 10;
+    background: var(--card);
+    border-bottom: 1px solid var(--line);
+    padding: calc(env(safe-area-inset-top) + 14px) 16px 12px;
+    display: flex; align-items: center; justify-content: space-between;
+  }
+  header h1 { font-size: 20px; margin: 0; font-weight: 700; }
+  .icon-btn {
+    background: none; border: none; color: var(--blue);
+    font-size: 15px; font-weight: 500; padding: 6px 4px; cursor: pointer;
+  }
+  main { padding: 12px 16px 100px; max-width: 640px; margin: 0 auto; }
+
+  /* List */
+  .search {
+    width: 100%; border: none; background: var(--card);
+    border-radius: 12px; padding: 11px 14px; font-size: 16px;
+    color: var(--text); margin-bottom: 14px;
+  }
+  .card {
+    background: var(--card); border-radius: 14px; overflow: hidden;
+    margin-bottom: 12px; cursor: pointer;
+    display: flex; align-items: stretch;
+  }
+  .card .thumb {
+    width: 88px; min-width: 88px; background: var(--line);
+    object-fit: cover; display: block;
+  }
+  .card .thumb.empty {
+    display: flex; align-items: center; justify-content: center;
+    font-size: 30px; color: var(--sub);
+  }
+  .card .body { padding: 12px 14px; flex: 1; min-width: 0; }
+  .card .name { font-size: 17px; font-weight: 600; margin: 0 0 3px; }
+  .card .loc { font-size: 14px; color: var(--sub); margin: 0 0 6px; }
+  .badge {
+    display: inline-block; font-size: 12px; font-weight: 600;
+    padding: 2px 8px; border-radius: 20px;
+  }
+  .badge.yes { background: rgba(52,199,89,.15); color: var(--green); }
+  .badge.no { background: rgba(142,142,147,.18); color: var(--sub); }
+  .empty-state { text-align: center; color: var(--sub); padding: 60px 20px; }
+  .empty-state .big { font-size: 46px; margin-bottom: 12px; }
+
+  /* Floating add */
+  .fab {
+    position: fixed; right: 20px; bottom: calc(env(safe-area-inset-bottom) + 22px);
+    width: 58px; height: 58px; border-radius: 50%; background: var(--blue);
+    color: #fff; border: none; font-size: 30px; box-shadow: 0 4px 16px rgba(0,0,0,.25);
+    z-index: 20; cursor: pointer;
+  }
+
+  /* Detail / form modal */
+  .sheet {
+    position: fixed; inset: 0; background: var(--bg); z-index: 30;
+    overflow-y: auto; -webkit-overflow-scrolling: touch;
+    display: none; flex-direction: column;
+  }
+  .sheet.open { display: flex; }
+  .sheet-head {
+    position: sticky; top: 0; background: var(--card);
+    border-bottom: 1px solid var(--line);
+    padding: calc(env(safe-area-inset-top) + 12px) 16px 12px;
+    display: flex; align-items: center; justify-content: space-between; z-index: 5;
+  }
+  .sheet-head h2 { font-size: 17px; margin: 0; font-weight: 700; }
+  .sheet-body { padding: 16px; max-width: 640px; margin: 0 auto; width: 100%; }
+
+  label.field { display: block; margin-bottom: 16px; }
+  label.field .lab { font-size: 13px; color: var(--sub); margin-bottom: 6px; display: block; font-weight: 500; }
+  input[type=text], textarea, select {
+    width: 100%; border: none; background: var(--card); color: var(--text);
+    border-radius: 12px; padding: 13px 14px; font-size: 16px; font-family: inherit;
+  }
+  textarea { min-height: 110px; resize: vertical; line-height: 1.5; }
+  .row2 { display: flex; gap: 10px; }
+  .row2 > label { flex: 1; }
+
+  /* Toggle */
+  .toggle-wrap {
+    background: var(--card); border-radius: 12px; padding: 13px 14px;
+    display: flex; align-items: center; justify-content: space-between;
+  }
+  .switch { position: relative; width: 51px; height: 31px; }
+  .switch input { display: none; }
+  .slider {
+    position: absolute; inset: 0; background: var(--line); border-radius: 31px; transition: .2s;
+  }
+  .slider::before {
+    content: ""; position: absolute; width: 27px; height: 27px; left: 2px; top: 2px;
+    background: #fff; border-radius: 50%; transition: .2s; box-shadow: 0 1px 3px rgba(0,0,0,.3);
+  }
+  .switch input:checked + .slider { background: var(--green); }
+  .switch input:checked + .slider::before { transform: translateX(20px); }
+
+  /* Photos */
+  .photos { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
+  .photo-item { position: relative; width: 88px; height: 88px; border-radius: 10px; overflow: hidden; background: var(--line); }
+  .photo-item img { width: 100%; height: 100%; object-fit: cover; }
+  .photo-item .del {
+    position: absolute; top: 3px; right: 3px; width: 22px; height: 22px;
+    background: rgba(0,0,0,.6); color: #fff; border: none; border-radius: 50%;
+    font-size: 14px; line-height: 22px; cursor: pointer; padding: 0;
+  }
+  .add-photo {
+    width: 88px; height: 88px; border-radius: 10px; border: 2px dashed var(--line);
+    background: none; color: var(--sub); font-size: 26px; cursor: pointer;
+    display: flex; align-items: center; justify-content: center;
+  }
+  .photo-btns { display: flex; gap: 10px; margin-top: 10px; }
+  .photo-btns button {
+    flex: 1; padding: 11px; border-radius: 10px; border: none; font-size: 15px;
+    background: var(--card); color: var(--blue); font-weight: 500; cursor: pointer;
+  }
+
+  .save-btn {
+    width: 100%; padding: 15px; border: none; border-radius: 12px;
+    background: var(--blue); color: #fff; font-size: 17px; font-weight: 600;
+    margin-top: 8px; cursor: pointer;
+  }
+  .save-btn:disabled { opacity: .4; }
+  .del-record {
+    width: 100%; padding: 14px; border: none; border-radius: 12px;
+    background: var(--card); color: var(--red); font-size: 16px; margin-top: 12px; cursor: pointer;
+  }
+
+  /* Detail view */
+  .detail-photos img { width: 100%; border-radius: 12px; margin-bottom: 10px; display: block; }
+  .detail-name { font-size: 26px; font-weight: 700; margin: 4px 0 6px; }
+  .detail-loc { font-size: 16px; color: var(--sub); margin-bottom: 14px; }
+  .detail-block { background: var(--card); border-radius: 12px; padding: 14px; margin-bottom: 12px; }
+  .detail-block .k { font-size: 13px; color: var(--sub); margin-bottom: 4px; }
+  .detail-block .v { font-size: 16px; white-space: pre-wrap; line-height: 1.55; }
+
+  .menu {
+    position: fixed; inset: 0; background: rgba(0,0,0,.35); z-index: 40;
+    display: none; align-items: flex-end;
+  }
+  .menu.open { display: flex; }
+  .menu-inner { background: var(--card); width: 100%; border-radius: 16px 16px 0 0; padding: 8px 8px calc(env(safe-area-inset-bottom) + 8px); }
+  .menu-inner button {
+    width: 100%; padding: 15px; border: none; background: none; color: var(--blue);
+    font-size: 17px; border-radius: 10px; cursor: pointer; text-align: center;
+  }
+  .menu-inner button.cancel { color: var(--text); font-weight: 600; margin-top: 4px; background: var(--bg); }
+  .menu-inner .mdiv { height: 1px; background: var(--line); margin: 0 8px; }
+</style>
+</head>
+<body>
+<header>
+  <button class="icon-btn" id="menuBtn">•••</button>
+  <h1>헬스장 기록</h1>
+  <button class="icon-btn" id="addTop">+ 추가</button>
+</header>
+
+<main>
+  <input class="search" id="search" type="text" placeholder="이름·지역 검색" autocomplete="off">
+  <div id="list"></div>
+</main>
+
+<button class="fab" id="fab">+</button>
+
+<!-- Edit / Add sheet -->
+<div class="sheet" id="editSheet">
+  <div class="sheet-head">
+    <button class="icon-btn" id="editCancel">취소</button>
+    <h2 id="editTitle">새 기록</h2>
+    <span style="width:44px"></span>
+  </div>
+  <div class="sheet-body">
+    <label class="field">
+      <span class="lab">사진</span>
+      <div class="photos" id="photoList"></div>
+      <div class="photo-btns">
+        <button type="button" id="btnCamera">📷 카메라 촬영</button>
+        <button type="button" id="btnGallery">🖼 사진 선택</button>
+      </div>
+      <input type="file" id="camInput" accept="image/*" capture="environment" style="display:none">
+      <input type="file" id="galInput" accept="image/*" multiple style="display:none">
+    </label>
+
+    <label class="field">
+      <span class="lab">헬스장 이름</span>
+      <input type="text" id="fName" placeholder="예: 스포애니 강남점" autocomplete="off">
+    </label>
+
+    <div class="row2">
+      <label class="field">
+        <span class="lab">시 / 도</span>
+        <input type="text" id="fCity" placeholder="예: 서울시" autocomplete="off">
+      </label>
+      <label class="field">
+        <span class="lab">구 / 동</span>
+        <input type="text" id="fDist" placeholder="예: 강남구" autocomplete="off">
+      </label>
+    </div>
+
+    <label class="field">
+      <span class="lab">인바디 기기 보유 여부</span>
+      <div class="toggle-wrap">
+        <span id="inbodyLabel">없음</span>
+        <span class="switch"><input type="checkbox" id="fInbody"><span class="slider"></span></span>
+      </div>
+    </label>
+
+    <label class="field">
+      <span class="lab">메모</span>
+      <textarea id="fNote" placeholder="자유롭게 기록하세요"></textarea>
+    </label>
+
+    <button class="save-btn" id="saveBtn">저장</button>
+    <button class="del-record" id="delBtn" style="display:none">이 기록 삭제</button>
+  </div>
+</div>
+
+<!-- Detail sheet -->
+<div class="sheet" id="detailSheet">
+  <div class="sheet-head">
+    <button class="icon-btn" id="detailBack">‹ 목록</button>
+    <h2>상세</h2>
+    <button class="icon-btn" id="detailEdit">편집</button>
+  </div>
+  <div class="sheet-body" id="detailBody"></div>
+</div>
+
+<!-- Options menu -->
+<div class="menu" id="menu">
+  <div class="menu-inner">
+    <button id="exportBtn">📤 백업 내보내기 (JSON)</button>
+    <div class="mdiv"></div>
+    <button id="importBtn">📥 백업 불러오기</button>
+    <div class="mdiv"></div>
+    <button class="cancel" id="menuCancel">닫기</button>
+  </div>
+</div>
+<input type="file" id="importInput" accept="application/json,.json" style="display:none">
+
+<script>
+"use strict";
+
+/* ---------- IndexedDB ---------- */
+const DB_NAME = "gymLogDB", STORE = "records";
+let db;
+function openDB() {
+  return new Promise((res, rej) => {
+    const r = indexedDB.open(DB_NAME, 1);
+    r.onupgradeneeded = e => {
+      const d = e.target.result;
+      if (!d.objectStoreNames.contains(STORE))
+        d.createObjectStore(STORE, { keyPath: "id" });
+    };
+    r.onsuccess = e => { db = e.target.result; res(); };
+    r.onerror = e => rej(e.target.error);
+  });
+}
+function tx(mode) { return db.transaction(STORE, mode).objectStore(STORE); }
+function getAll() {
+  return new Promise((res, rej) => {
+    const r = tx("readonly").getAll();
+    r.onsuccess = () => res(r.result || []);
+    r.onerror = () => rej(r.error);
+  });
+}
+function putRecord(rec) {
+  return new Promise((res, rej) => {
+    const r = tx("readwrite").put(rec);
+    r.onsuccess = () => res(); r.onerror = () => rej(r.error);
+  });
+}
+function deleteRecord(id) {
+  return new Promise((res, rej) => {
+    const r = tx("readwrite").delete(id);
+    r.onsuccess = () => res(); r.onerror = () => rej(r.error);
+  });
+}
+
+/* ---------- State ---------- */
+let records = [];
+let editingId = null;      // null = new
+let draftPhotos = [];      // array of dataURL strings
+
+const $ = id => document.getElementById(id);
+
+/* ---------- Image handling ---------- */
+function fileToResizedDataURL(file, maxDim = 1400, quality = 0.8) {
+  return new Promise((res, rej) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const img = new Image();
+      img.onload = () => {
+        let { width: w, height: h } = img;
+        if (w > maxDim || h > maxDim) {
+          if (w >= h) { h = Math.round(h * maxDim / w); w = maxDim; }
+          else { w = Math.round(w * maxDim / h); h = maxDim; }
+        }
+        const c = document.createElement("canvas");
+        c.width = w; c.height = h;
+        c.getContext("2d").drawImage(img, 0, 0, w, h);
+        res(c.toDataURL("image/jpeg", quality));
+      };
+      img.onerror = rej;
+      img.src = reader.result;
+    };
+    reader.onerror = rej;
+    reader.readAsDataURL(file);
+  });
+}
+async function addFiles(fileList) {
+  for (const f of fileList) {
+    if (!f.type.startsWith("image/")) continue;
+    try { draftPhotos.push(await fileToResizedDataURL(f)); }
+    catch (e) { console.error(e); }
+  }
+  renderDraftPhotos();
+}
+
+/* ---------- List rendering ---------- */
+function renderList() {
+  const q = $("search").value.trim().toLowerCase();
+  const listEl = $("list");
+  let items = records.slice().sort((a, b) => (b.updated || 0) - (a.updated || 0));
+  if (q) {
+    items = items.filter(r =>
+      (r.name || "").toLowerCase().includes(q) ||
+      (r.city || "").toLowerCase().includes(q) ||
+      (r.dist || "").toLowerCase().includes(q));
+  }
+  if (!items.length) {
+    listEl.innerHTML = `<div class="empty-state"><div class="big">🏋️</div>${
+      records.length ? "검색 결과가 없습니다." : "아직 기록이 없습니다.<br>+ 버튼으로 첫 기록을 추가하세요."}</div>`;
+    return;
+  }
+  listEl.innerHTML = items.map(r => {
+    const loc = [r.city, r.dist].filter(Boolean).join(" ") || "위치 미입력";
+    const thumb = (r.photos && r.photos[0])
+      ? `<img class="thumb" src="${r.photos[0]}" alt="">`
+      : `<div class="thumb empty">🏋️</div>`;
+    const badge = r.inbody
+      ? `<span class="badge yes">인바디 있음</span>`
+      : `<span class="badge no">인바디 없음</span>`;
+    return `<div class="card" data-id="${r.id}">
+      ${thumb}
+      <div class="body">
+        <p class="name">${esc(r.name) || "(이름 없음)"}</p>
+        <p class="loc">${esc(loc)}</p>
+        ${badge}
+      </div></div>`;
+  }).join("");
+  listEl.querySelectorAll(".card").forEach(c =>
+    c.addEventListener("click", () => openDetail(c.dataset.id)));
+}
+function esc(s) {
+  return (s || "").replace(/[&<>"']/g, m =>
+    ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[m]));
+}
+
+/* ---------- Draft photos in editor ---------- */
+function renderDraftPhotos() {
+  const el = $("photoList");
+  el.innerHTML = draftPhotos.map((p, i) =>
+    `<div class="photo-item"><img src="${p}"><button class="del" data-i="${i}">×</button></div>`
+  ).join("") + `<button type="button" class="add-photo" id="addPhotoTile">+</button>`;
+  el.querySelectorAll(".del").forEach(b =>
+    b.addEventListener("click", e => {
+      e.stopPropagation();
+      draftPhotos.splice(+b.dataset.i, 1);
+      renderDraftPhotos();
+    }));
+  $("addPhotoTile").addEventListener("click", () => $("galInput").click());
+}
+
+/* ---------- Editor open/close ---------- */
+function openEditor(rec) {
+  editingId = rec ? rec.id : null;
+  $("editTitle").textContent = rec ? "기록 편집" : "새 기록";
+  $("fName").value = rec ? (rec.name || "") : "";
+  $("fCity").value = rec ? (rec.city || "") : "";
+  $("fDist").value = rec ? (rec.dist || "") : "";
+  $("fInbody").checked = rec ? !!rec.inbody : false;
+  $("inbodyLabel").textContent = $("fInbody").checked ? "있음" : "없음";
+  $("fNote").value = rec ? (rec.note || "") : "";
+  draftPhotos = rec && rec.photos ? rec.photos.slice() : [];
+  renderDraftPhotos();
+  $("delBtn").style.display = rec ? "block" : "none";
+  $("detailSheet").classList.remove("open");
+  $("editSheet").classList.add("open");
+  document.querySelector("#editSheet .sheet-body").scrollTop = 0;
+}
+function closeEditor() { $("editSheet").classList.remove("open"); }
+
+async function saveRecord() {
+  const name = $("fName").value.trim();
+  const now = Date.now();
+  let rec;
+  if (editingId) {
+    rec = records.find(r => r.id === editingId) || { id: editingId, created: now };
+  } else {
+    rec = { id: "g_" + now + "_" + Math.random().toString(36).slice(2, 7), created: now };
+  }
+  rec.name = name;
+  rec.city = $("fCity").value.trim();
+  rec.dist = $("fDist").value.trim();
+  rec.inbody = $("fInbody").checked;
+  rec.note = $("fNote").value.trim();
+  rec.photos = draftPhotos.slice();
+  rec.updated = now;
+  await putRecord(rec);
+  records = await getAll();
+  closeEditor();
+  renderList();
+}
+
+/* ---------- Detail ---------- */
+let detailId = null;
+function openDetail(id) {
+  const r = records.find(x => x.id === id);
+  if (!r) return;
+  detailId = id;
+  const loc = [r.city, r.dist].filter(Boolean).join(" ") || "위치 미입력";
+  const photos = (r.photos || []).map(p => `<img src="${p}" alt="">`).join("");
+  const d = new Date(r.updated || r.created || Date.now());
+  const dstr = `${d.getFullYear()}.${String(d.getMonth()+1).padStart(2,"0")}.${String(d.getDate()).padStart(2,"0")}`;
+  $("detailBody").innerHTML = `
+    ${photos ? `<div class="detail-photos">${photos}</div>` : ""}
+    <div class="detail-name">${esc(r.name) || "(이름 없음)"}</div>
+    <div class="detail-loc">📍 ${esc(loc)}</div>
+    <div class="detail-block">
+      <div class="k">인바디 기기</div>
+      <div class="v">${r.inbody ? "✅ 보유" : "❌ 없음"}</div>
+    </div>
+    ${r.note ? `<div class="detail-block"><div class="k">메모</div><div class="v">${esc(r.note)}</div></div>` : ""}
+    <div class="detail-block"><div class="k">최근 수정</div><div class="v">${dstr}</div></div>`;
+  $("detailSheet").classList.add("open");
+  document.querySelector("#detailSheet .sheet-body").scrollTop = 0;
+}
+
+/* ---------- Export / Import ---------- */
+async function exportData() {
+  const data = { app: "gym-log", version: 1, exported: new Date().toISOString(), records };
+  const blob = new Blob([JSON.stringify(data)], { type: "application/json" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  const d = new Date();
+  a.href = url;
+  a.download = `헬스장기록_백업_${d.getFullYear()}${String(d.getMonth()+1).padStart(2,"0")}${String(d.getDate()).padStart(2,"0")}.json`;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  closeMenu();
+}
+async function importData(file) {
+  try {
+    const text = await file.text();
+    const data = JSON.parse(text);
+    const incoming = Array.isArray(data) ? data : data.records;
+    if (!Array.isArray(incoming)) throw new Error("형식 오류");
+    if (!confirm(`${incoming.length}개의 기록을 불러옵니다.\n같은 기록은 덮어쓰고, 새 기록은 추가됩니다. 계속할까요?`))
+      return;
+    for (const rec of incoming) {
+      if (rec && rec.id) await putRecord(rec);
+    }
+    records = await getAll();
+    renderList();
+    alert("불러오기가 완료되었습니다.");
+  } catch (e) {
+    alert("불러오기 실패: 올바른 백업 파일이 아닙니다.");
+  }
+  closeMenu();
+}
+
+/* ---------- Menu ---------- */
+function openMenu() { $("menu").classList.add("open"); }
+function closeMenu() { $("menu").classList.remove("open"); }
+
+/* ---------- Events ---------- */
+function wire() {
+  $("fab").addEventListener("click", () => openEditor(null));
+  $("addTop").addEventListener("click", () => openEditor(null));
+  $("editCancel").addEventListener("click", closeEditor);
+  $("saveBtn").addEventListener("click", saveRecord);
+  $("delBtn").addEventListener("click", async () => {
+    if (editingId && confirm("이 기록을 삭제할까요?")) {
+      await deleteRecord(editingId);
+      records = await getAll();
+      closeEditor();
+      renderList();
+    }
+  });
+  $("detailBack").addEventListener("click", () => $("detailSheet").classList.remove("open"));
+  $("detailEdit").addEventListener("click", () => {
+    const r = records.find(x => x.id === detailId);
+    if (r) openEditor(r);
+  });
+  $("fInbody").addEventListener("change", () =>
+    $("inbodyLabel").textContent = $("fInbody").checked ? "있음" : "없음");
+  $("search").addEventListener("input", renderList);
+
+  $("btnCamera").addEventListener("click", () => $("camInput").click());
+  $("btnGallery").addEventListener("click", () => $("galInput").click());
+  $("camInput").addEventListener("change", e => { addFiles(e.target.files); e.target.value = ""; });
+  $("galInput").addEventListener("change", e => { addFiles(e.target.files); e.target.value = ""; });
+
+  $("menuBtn").addEventListener("click", openMenu);
+  $("menuCancel").addEventListener("click", closeMenu);
+  $("menu").addEventListener("click", e => { if (e.target.id === "menu") closeMenu(); });
+  $("exportBtn").addEventListener("click", exportData);
+  $("importBtn").addEventListener("click", () => $("importInput").click());
+  $("importInput").addEventListener("change", e => {
+    if (e.target.files[0]) importData(e.target.files[0]);
+    e.target.value = "";
+  });
+}
+
+/* ---------- Init ---------- */
+(async function init() {
+  wire();
+  try {
+    await openDB();
+    records = await getAll();
+  } catch (e) {
+    alert("저장소를 열 수 없습니다. Safari 시크릿 모드에서는 저장이 안 될 수 있어요.");
+  }
+  renderList();
+})();
+
+/* ---------- Service Worker (오프라인/홈화면 설치) ---------- */
+if ("serviceWorker" in navigator) {
+  window.addEventListener("load", () => {
+    navigator.serviceWorker.register("sw.js").catch(e => console.warn("SW 등록 실패", e));
+  });
+}
+</script>
+</body>
+</html>
