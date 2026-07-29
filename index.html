@@ -266,9 +266,21 @@
   <div class="sheet-body" id="detailBody"></div>
 </div>
 
+<!-- Sync sheet -->
+<div class="sheet" id="syncSheet">
+  <div class="sheet-head">
+    <button class="icon-btn" id="syncBack">‹ 닫기</button>
+    <h2>☁️ 동기화</h2>
+    <span style="width:44px"></span>
+  </div>
+  <div class="sheet-body" id="syncBody"></div>
+</div>
+
 <!-- Options menu -->
 <div class="menu" id="menu">
   <div class="menu-inner">
+    <button id="syncBtn">☁️ 동기화 <span id="syncMenuStatus" style="color:var(--sub);font-weight:400;font-size:14px"></span></button>
+    <div class="mdiv"></div>
     <button id="exportBtn">📤 백업 내보내기 (JSON)</button>
     <div class="mdiv"></div>
     <button id="importBtn">📥 백업 불러오기</button>
@@ -278,6 +290,9 @@
 </div>
 <input type="file" id="importInput" accept="application/json,.json" style="display:none">
 
+<script src="config.js"></script>
+<script src="vendor/supabase.js"></script>
+<script src="sync.js"></script>
 <script>
 "use strict";
 
@@ -361,7 +376,7 @@ async function addFiles(fileList) {
 function renderList() {
   const q = $("search").value.trim().toLowerCase();
   const listEl = $("list");
-  let items = records.slice().sort((a, b) => (b.updated || 0) - (a.updated || 0));
+  let items = records.filter(r => !r.deleted).sort((a, b) => (b.updated || 0) - (a.updated || 0));
   if (q) {
     items = items.filter(r =>
       (r.name || "").toLowerCase().includes(q) ||
@@ -447,7 +462,9 @@ async function saveRecord() {
   rec.note = $("fNote").value.trim();
   rec.photos = draftPhotos.slice();
   rec.updated = now;
+  rec.deleted = false;
   await putRecord(rec);
+  Sync.pushOne(rec);
   records = await getAll();
   closeEditor();
   renderList();
@@ -503,6 +520,7 @@ async function importData(file) {
     }
     records = await getAll();
     renderList();
+    Sync.fullSync();
     alert("불러오기가 완료되었습니다.");
   } catch (e) {
     alert("불러오기 실패: 올바른 백업 파일이 아닙니다.");
@@ -514,6 +532,71 @@ async function importData(file) {
 function openMenu() { $("menu").classList.add("open"); }
 function closeMenu() { $("menu").classList.remove("open"); }
 
+/* ---------- Sync UI ---------- */
+let syncState = { configured: false, signedIn: false, email: null, online: true, syncing: false };
+let pendingEmail = null;   // 코드 대기 중인 이메일
+function openSync() { renderSync(); closeMenu(); $("syncSheet").classList.add("open"); }
+function closeSync() { $("syncSheet").classList.remove("open"); }
+function updateSyncMenuStatus() {
+  const el = $("syncMenuStatus"); if (!el) return;
+  if (!syncState.configured) el.textContent = "(미설정)";
+  else if (syncState.signedIn) el.textContent = syncState.syncing ? "(동기화 중…)" : "(켜짐)";
+  else el.textContent = "(꺼짐)";
+}
+function renderSync() {
+  const b = $("syncBody");
+  if (!syncState.configured) {
+    b.innerHTML = `<div class="detail-block"><div class="v">동기화가 설정되지 않았습니다.</div></div>`;
+    return;
+  }
+  if (syncState.signedIn) {
+    b.innerHTML = `
+      <div class="detail-block"><div class="k">로그인됨</div><div class="v">${esc(syncState.email || "")}</div></div>
+      <div class="detail-block"><div class="k">상태</div><div class="v">${
+        !syncState.online ? "📴 오프라인 (온라인 시 자동 동기화)" :
+        syncState.syncing ? "🔄 동기화 중…" : "✅ 동기화됨"}</div></div>
+      <button class="save-btn" id="syncNow">지금 동기화</button>
+      <button class="del-record" id="syncOut">로그아웃</button>
+      <p style="color:var(--sub);font-size:13px;line-height:1.5;margin-top:14px">
+        다른 기기에서도 같은 이메일로 로그인하면 기록이 동기화됩니다. 데이터는 이 기기와 클라우드 양쪽에 저장됩니다.</p>`;
+    $("syncNow").addEventListener("click", () => Sync.fullSync());
+    $("syncOut").addEventListener("click", async () => {
+      if (confirm("로그아웃할까요? 이 기기의 기록은 그대로 남습니다.")) await Sync.signOut();
+    });
+    return;
+  }
+  if (!pendingEmail) {
+    b.innerHTML = `
+      <label class="field"><span class="lab">이메일</span>
+        <input type="text" id="syncEmail" inputmode="email" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="you@example.com"></label>
+      <button class="save-btn" id="syncSend">인증 코드 받기</button>
+      <p style="color:var(--sub);font-size:13px;line-height:1.5;margin-top:14px">
+        입력한 이메일로 6자리 코드를 보냅니다. 비밀번호는 필요 없습니다.</p>`;
+    $("syncSend").addEventListener("click", async () => {
+      const email = $("syncEmail").value.trim();
+      if (!email || !email.includes("@")) { alert("이메일 주소를 확인해주세요."); return; }
+      const btn = $("syncSend"); btn.disabled = true; btn.textContent = "전송 중…";
+      try { await Sync.requestCode(email); pendingEmail = email; renderSync(); }
+      catch (e) { alert("코드 전송 실패: " + (e.message || e)); btn.disabled = false; btn.textContent = "인증 코드 받기"; }
+    });
+  } else {
+    b.innerHTML = `
+      <div class="detail-block"><div class="v">${esc(pendingEmail)} 로 코드를 보냈습니다. 메일함을 확인하세요.</div></div>
+      <label class="field"><span class="lab">6자리 코드</span>
+        <input type="text" id="syncCode" inputmode="numeric" autocomplete="one-time-code" placeholder="123456"></label>
+      <button class="save-btn" id="syncVerify">확인하고 로그인</button>
+      <button class="del-record" id="syncReset" style="color:var(--blue)">이메일 다시 입력</button>`;
+    $("syncVerify").addEventListener("click", async () => {
+      const code = $("syncCode").value.trim();
+      if (!code) { alert("코드를 입력해주세요."); return; }
+      const btn = $("syncVerify"); btn.disabled = true; btn.textContent = "확인 중…";
+      try { await Sync.verifyCode(pendingEmail, code); pendingEmail = null; renderSync(); }
+      catch (e) { alert("로그인 실패: 코드를 확인해주세요.\n" + (e.message || e)); btn.disabled = false; btn.textContent = "확인하고 로그인"; }
+    });
+    $("syncReset").addEventListener("click", () => { pendingEmail = null; renderSync(); });
+  }
+}
+
 /* ---------- Events ---------- */
 function wire() {
   $("fab").addEventListener("click", () => openEditor(null));
@@ -522,7 +605,16 @@ function wire() {
   $("saveBtn").addEventListener("click", saveRecord);
   $("delBtn").addEventListener("click", async () => {
     if (editingId && confirm("이 기록을 삭제할까요?")) {
-      await deleteRecord(editingId);
+      const rec = records.find(r => r.id === editingId);
+      if (rec) {
+        // soft delete: 다른 기기에도 삭제가 전파되도록 tombstone 유지
+        rec.deleted = true;
+        rec.updated = Date.now();
+        await putRecord(rec);
+        Sync.pushOne(rec);
+      } else {
+        await deleteRecord(editingId);
+      }
       records = await getAll();
       closeEditor();
       renderList();
@@ -544,6 +636,8 @@ function wire() {
 
   $("menuBtn").addEventListener("click", openMenu);
   $("menuCancel").addEventListener("click", closeMenu);
+  $("syncBtn").addEventListener("click", openSync);
+  $("syncBack").addEventListener("click", closeSync);
   $("menu").addEventListener("click", e => { if (e.target.id === "menu") closeMenu(); });
   $("exportBtn").addEventListener("click", exportData);
   $("importBtn").addEventListener("click", () => $("importInput").click());
@@ -563,6 +657,19 @@ function wire() {
     alert("저장소를 열 수 없습니다. Safari 시크릿 모드에서는 저장이 안 될 수 있어요.");
   }
   renderList();
+  // 동기화 레이어 연결 (설정 없거나 실패해도 앱은 로컬로 계속 동작)
+  try {
+    await Sync.init({
+      getAllLocal: getAll,
+      putLocal: putRecord,
+      onRemoteChange: async () => { records = await getAll(); renderList(); },
+    });
+    Sync.onStatus(st => {
+      syncState = st;
+      updateSyncMenuStatus();
+      if ($("syncSheet").classList.contains("open")) renderSync();
+    });
+  } catch (e) { console.warn("Sync init 실패", e); }
 })();
 
 /* ---------- Service Worker (오프라인/홈화면 설치) ---------- */

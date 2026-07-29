@@ -1,9 +1,12 @@
 /* 헬스장 기록 PWA 서비스워커 — 앱 셸 캐싱으로 오프라인 실행 지원 */
-const CACHE = "gym-log-v1";
+const CACHE = "gym-log-v2";
 const ASSETS = [
   "./",
   "./index.html",
   "./manifest.json",
+  "./config.js",
+  "./vendor/supabase.js",
+  "./sync.js",
   "./icons/icon-192.png",
   "./icons/icon-512.png",
   "./icons/apple-touch-icon.png"
